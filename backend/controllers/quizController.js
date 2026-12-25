@@ -1,7 +1,7 @@
 
 const pool = require("../config/db");
 
-// GET ALL QUIZZES
+// GET ALL QUIZZES AND EXAMS
 exports.getAll = async (req, res) => {
   try {
     const [quizzes] = await pool.query(`
@@ -25,7 +25,7 @@ exports.getAll = async (req, res) => {
   }
 };
 
-// GET SINGLE QUIZ
+// GET SINGLE QUIZ OR EXAM
 exports.getOne = async (req, res) => {
   try {
     const { id } = req.params;
@@ -36,7 +36,7 @@ exports.getOne = async (req, res) => {
     );
 
     if (quizzes.length === 0) {
-      return res.status(404).json({ message: "Quiz not found" });
+      return res.status(404).json({ message: "Quiz or Exam not found" });
     }
 
     const [questions] = await pool.query(
@@ -53,23 +53,30 @@ exports.getOne = async (req, res) => {
     });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: "Could not fetch quiz" });
+    res.status(500).json({ message: "Could not fetch quiz or exam" });
   }
 };
 
-// CREATE QUIZ
+// CREATE QUIZ OR EXAM
 exports.create = async (req, res) => {
   let connection;
 
   try {
     const {
       title,
+      type = "quiz",
       subject_id,
       time_limit_minutes,
       start_time,
       end_time,
       question_ids
     } = req.body;
+
+    if (!["quiz", "exam"].includes(type)) {
+      return res.status(400).json({
+        message: "Type must be quiz or exam"
+      });
+    }
 
     if (
       !title ||
@@ -80,7 +87,7 @@ exports.create = async (req, res) => {
       question_ids.length === 0
     ) {
       return res.status(400).json({
-        message: "Please provide all quiz details and select questions"
+        message: "Please provide all details and select questions"
       });
     }
 
@@ -104,10 +111,11 @@ exports.create = async (req, res) => {
 
     const [result] = await connection.query(
       `INSERT INTO quizzes
-       (title, subject_id, created_by, time_limit_minutes, start_time, end_time)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+       (title, type, subject_id, created_by, time_limit_minutes, start_time, end_time)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         title,
+        type,
         subject_id || null,
         req.user.id,
         Number(time_limit_minutes),
@@ -129,7 +137,7 @@ exports.create = async (req, res) => {
     await connection.commit();
 
     res.status(201).json({
-      message: "Quiz created successfully",
+      message: `${type} created successfully`,
       quizId
     });
 
@@ -138,7 +146,7 @@ exports.create = async (req, res) => {
 
     console.error(error);
     res.status(500).json({
-      message: "Could not create quiz. Check selected questions and subject."
+      message: "Could not create quiz or exam. Check selected questions and subject."
     });
 
   } finally {
@@ -146,7 +154,7 @@ exports.create = async (req, res) => {
   }
 };
 
-// UPDATE QUIZ
+// UPDATE QUIZ OR EXAM
 exports.update = async (req, res) => {
   let connection;
 
@@ -155,12 +163,19 @@ exports.update = async (req, res) => {
 
     const {
       title,
+      type = "quiz",
       subject_id,
       time_limit_minutes,
       start_time,
       end_time,
       question_ids
     } = req.body;
+
+    if (!["quiz", "exam"].includes(type)) {
+      return res.status(400).json({
+        message: "Type must be quiz or exam"
+      });
+    }
 
     if (
       !title ||
@@ -171,14 +186,17 @@ exports.update = async (req, res) => {
       question_ids.length === 0
     ) {
       return res.status(400).json({
-        message: "Please provide all quiz details and questions"
+        message: "Please provide all details and questions"
       });
     }
 
-    if (Number(time_limit_minutes) <= 0 ||
-        new Date(end_time) <= new Date(start_time)) {
+    if (
+      !Number.isInteger(Number(time_limit_minutes)) ||
+      Number(time_limit_minutes) <= 0 ||
+      new Date(end_time) <= new Date(start_time)
+    ) {
       return res.status(400).json({
-        message: "Invalid time limit or quiz dates"
+        message: "Invalid time limit or dates"
       });
     }
 
@@ -187,11 +205,12 @@ exports.update = async (req, res) => {
 
     const [result] = await connection.query(
       `UPDATE quizzes
-       SET title = ?, subject_id = ?, time_limit_minutes = ?,
+       SET title = ?, type = ?, subject_id = ?, time_limit_minutes = ?,
            start_time = ?, end_time = ?
        WHERE id = ? AND created_by = ?`,
       [
         title,
+        type,
         subject_id || null,
         Number(time_limit_minutes),
         start_time,
@@ -204,7 +223,7 @@ exports.update = async (req, res) => {
     if (result.affectedRows === 0) {
       await connection.rollback();
       return res.status(404).json({
-        message: "Quiz not found or you cannot edit it"
+        message: "Quiz or exam not found or you cannot edit it"
       });
     }
 
@@ -223,20 +242,20 @@ exports.update = async (req, res) => {
 
     await connection.commit();
 
-    res.json({ message: "Quiz updated successfully" });
+    res.json({ message: "Quiz or Exam updated successfully" });
 
   } catch (error) {
     if (connection) await connection.rollback();
 
     console.error(error);
-    res.status(500).json({ message: "Could not update quiz" });
+    res.status(500).json({ message: "Could not update quiz or exam" });
 
   } finally {
     if (connection) connection.release();
   }
 };
 
-// DELETE QUIZ
+// DELETE QUIZ OR EXAM
 exports.remove = async (req, res) => {
   try {
     const { id } = req.params;
@@ -248,14 +267,14 @@ exports.remove = async (req, res) => {
 
     if (result.affectedRows === 0) {
       return res.status(404).json({
-        message: "Quiz not found or you cannot delete it"
+        message: "Quiz or exam not found or you cannot delete it"
       });
     }
 
-    res.json({ message: "Quiz deleted successfully" });
+    res.json({ message: "Quiz or Exam deleted successfully" });
 
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: "Could not delete quiz" });
+    res.status(500).json({ message: "Could not delete quiz or exam" });
   }
 };

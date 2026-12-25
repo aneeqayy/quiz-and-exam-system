@@ -272,11 +272,13 @@ function Subjects() {
 
     async function addSubject(e) {
         e.preventDefault();
+
         try {
             await apiRequest("/subjects", {
                 method: "POST",
                 body: JSON.stringify({ name })
             });
+
             setName("");
             loadSubjects();
         } catch (error) {
@@ -286,6 +288,7 @@ function Subjects() {
 
     async function deleteSubject(id) {
         if (!window.confirm("Delete this subject?")) return;
+
         try {
             await apiRequest(`/subjects/${id}`, { method: "DELETE" });
             loadSubjects();
@@ -297,6 +300,7 @@ function Subjects() {
     return (
         <main className="page">
             <h1>Manage Subjects</h1>
+
             <form onSubmit={addSubject} className="filter-box">
                 <input
                     placeholder="Enter subject name"
@@ -334,6 +338,7 @@ function Questions() {
                 apiRequest("/questions"),
                 apiRequest("/subjects")
             ]);
+
             setQuestions(qData.questions || qData);
             setSubjects(Array.isArray(sData) ? sData : sData.subjects || []);
         } catch (error) {
@@ -347,25 +352,42 @@ function Questions() {
 
     async function addQuestion(e) {
         e.preventDefault();
+
+        if (!subjectId || !questionText.trim()) {
+            alert("Please fill all question fields.");
+            return;
+        }
+
+        const requiredOptions = type === "mcq"
+            ? options
+            : options.slice(0, 2);
+
+        if (requiredOptions.some(option => !option.trim())) {
+            alert("Please fill all answer options.");
+            return;
+        }
+
         try {
             await apiRequest("/questions", {
                 method: "POST",
                 body: JSON.stringify({
-                    question_text: questionText,
+                    text: questionText.trim(),
                     subject_id: subjectId,
                     difficulty,
-                    question_type: type,
-                    options: options.map((text, index) => ({
-                        text,
+                    type,
+                    options: requiredOptions.map((option, index) => ({
+                        text: option.trim(),
                         is_correct: index === correct ? 1 : 0
                     }))
                 })
             });
 
             alert("Question added successfully!");
+
             setQuestionText("");
             setOptions(["", "", "", ""]);
             setCorrect(0);
+
             loadData();
         } catch (error) {
             alert(error.message);
@@ -374,6 +396,7 @@ function Questions() {
 
     async function deleteQuestion(id) {
         if (!window.confirm("Delete this question?")) return;
+
         try {
             await apiRequest(`/questions/${id}`, { method: "DELETE" });
             loadData();
@@ -383,7 +406,7 @@ function Questions() {
     }
 
     const filtered = questions.filter(q =>
-        (q.question_text || "").toLowerCase().includes(search.toLowerCase())
+        (q.text || "").toLowerCase().includes(search.toLowerCase())
     );
 
     return (
@@ -392,6 +415,7 @@ function Questions() {
 
             <form onSubmit={addQuestion} className="form-box">
                 <h2>Add New Question</h2>
+
                 <textarea
                     placeholder="Enter your question"
                     value={questionText}
@@ -399,23 +423,40 @@ function Questions() {
                     required
                 />
 
-                <select value={subjectId} onChange={e => setSubjectId(e.target.value)} required>
+                <select
+                    value={subjectId}
+                    onChange={e => setSubjectId(e.target.value)}
+                    required
+                >
                     <option value="">Select Subject</option>
-                    {subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    {subjects.map(s => (
+                        <option key={s.id} value={s.id}>
+                            {s.name}
+                        </option>
+                    ))}
                 </select>
 
-                <select value={difficulty} onChange={e => setDifficulty(e.target.value)}>
+                <select
+                    value={difficulty}
+                    onChange={e => setDifficulty(e.target.value)}
+                >
                     <option value="easy">Easy</option>
                     <option value="medium">Medium</option>
                     <option value="hard">Hard</option>
                 </select>
 
-                <select value={type} onChange={e => setType(e.target.value)}>
+                <select
+                    value={type}
+                    onChange={e => {
+                        setType(e.target.value);
+                        setCorrect(0);
+                    }}
+                >
                     <option value="mcq">MCQ</option>
                     <option value="true_false">True / False</option>
                 </select>
 
-                {options.map((option, index) => (
+                {(type === "mcq" ? options : options.slice(0, 2)).map((option, index) => (
                     <div key={index}>
                         <input
                             placeholder={`Option ${index + 1}`}
@@ -427,6 +468,7 @@ function Questions() {
                             }}
                             required
                         />
+
                         <label>
                             <input
                                 type="radio"
@@ -443,6 +485,7 @@ function Questions() {
             </form>
 
             <h2>Existing Questions</h2>
+
             <input
                 placeholder="Search questions..."
                 value={search}
@@ -451,7 +494,7 @@ function Questions() {
 
             {filtered.map(q => (
                 <div className="question-card" key={q.id}>
-                    <p>{q.question_text}</p>
+                    <p>{q.text}</p>
                     <small>{q.subject_name} | {q.difficulty}</small>
                     <button onClick={() => deleteQuestion(q.id)}>Delete</button>
                 </div>
@@ -465,6 +508,7 @@ function Quizzes() {
     const [questions, setQuestions] = useState([]);
     const [subjects, setSubjects] = useState([]);
     const [title, setTitle] = useState("");
+    const [assessmentType, setAssessmentType] = useState("quiz");
     const [subjectId, setSubjectId] = useState("");
     const [timeLimit, setTimeLimit] = useState(10);
     const [selectedQuestions, setSelectedQuestions] = useState([]);
@@ -476,6 +520,7 @@ function Quizzes() {
                 apiRequest("/questions"),
                 apiRequest("/subjects")
             ]);
+
             setQuizzes(Array.isArray(quizData) ? quizData : quizData.quizzes || []);
             setQuestions(questionData.questions || questionData);
             setSubjects(Array.isArray(subjectData) ? subjectData : subjectData.subjects || []);
@@ -490,11 +535,13 @@ function Quizzes() {
 
     async function createQuiz(e) {
         e.preventDefault();
+
         try {
             await apiRequest("/quizzes", {
                 method: "POST",
                 body: JSON.stringify({
                     title,
+                    type: assessmentType,
                     subject_id: subjectId,
                     time_limit_minutes: Number(timeLimit),
                     start_time: new Date().toISOString().slice(0, 19).replace("T", " "),
@@ -503,9 +550,14 @@ function Quizzes() {
                 })
             });
 
-            alert("Quiz created successfully!");
+            alert(`${assessmentType === "quiz" ? "Quiz" : "Exam"} created successfully!`);
+
             setTitle("");
+            setAssessmentType("quiz");
+            setSubjectId("");
+            setTimeLimit(10);
             setSelectedQuestions([]);
+
             loadData();
         } catch (error) {
             alert(error.message);
@@ -513,7 +565,8 @@ function Quizzes() {
     }
 
     async function deleteQuiz(id) {
-        if (!window.confirm("Delete this quiz?")) return;
+        if (!window.confirm("Delete this quiz or exam?")) return;
+
         try {
             await apiRequest(`/quizzes/${id}`, { method: "DELETE" });
             loadData();
@@ -524,22 +577,44 @@ function Quizzes() {
 
     return (
         <main className="page">
-            <h1>Manage Quizzes</h1>
+            <h1>Manage Quizzes & Exams</h1>
 
             <form onSubmit={createQuiz} className="form-box">
-                <h2>Create New Quiz</h2>
+                <h2>Create New Quiz / Exam</h2>
+
+                <label>Assessment Type</label>
+                <select
+                    value={assessmentType}
+                    onChange={e => setAssessmentType(e.target.value)}
+                    required
+                >
+                    <option value="quiz">Quiz</option>
+                    <option value="exam">Exam</option>
+                </select>
+
+                <label>Title</label>
                 <input
-                    placeholder="Quiz Title"
+                    placeholder="Enter Quiz / Exam Title"
                     value={title}
                     onChange={e => setTitle(e.target.value)}
                     required
                 />
 
-                <select value={subjectId} onChange={e => setSubjectId(e.target.value)} required>
+                <label>Subject</label>
+                <select
+                    value={subjectId}
+                    onChange={e => setSubjectId(e.target.value)}
+                    required
+                >
                     <option value="">Select Subject</option>
-                    {subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    {subjects.map(s => (
+                        <option key={s.id} value={s.id}>
+                            {s.name}
+                        </option>
+                    ))}
                 </select>
 
+                <label>Time Limit (minutes)</label>
                 <input
                     type="number"
                     min="1"
@@ -549,6 +624,7 @@ function Quizzes() {
                 />
 
                 <h3>Select Questions</h3>
+
                 {questions.map(q => (
                     <label key={q.id}>
                         <input
@@ -560,19 +636,21 @@ function Quizzes() {
                                     : old.filter(id => id !== q.id)
                             )}
                         />
-                        {q.question_text}
+                        {q.text}
                     </label>
                 ))}
 
                 <button type="submit" disabled={selectedQuestions.length === 0}>
-                    Create Quiz
+                    Create {assessmentType === "quiz" ? "Quiz" : "Exam"}
                 </button>
             </form>
 
-            <h2>Existing Quizzes</h2>
+            <h2>Existing Quizzes & Exams</h2>
+
             {quizzes.map(q => (
                 <div className="question-card" key={q.id}>
                     <strong>{q.title}</strong>
+                    <p>Type: {q.type || "Quiz"}</p>
                     <p>{q.subject_name}</p>
                     <button onClick={() => deleteQuiz(q.id)}>Delete</button>
                 </div>
@@ -583,6 +661,7 @@ function Quizzes() {
 
 function AppContent() {
     const [loggedIn, setLoggedIn] = useState(!!getToken());
+
     const [user, setUser] = useState(() => {
         try {
             return JSON.parse(localStorage.getItem("user")) || null;
@@ -591,7 +670,9 @@ function AppContent() {
         }
     });
 
-    const homePath = user?.role === "student" ? "/student-dashboard" : "/questions";
+    const homePath = user?.role === "student"
+        ? "/student-dashboard"
+        : "/questions";
 
     return (
         <LoginContext.Provider value={{ loggedIn, setLoggedIn, user, setUser }}>
@@ -599,7 +680,9 @@ function AppContent() {
 
             <Routes>
                 <Route path="/" element={
-                    loggedIn ? <Navigate to={homePath} replace /> : <Navigate to="/login" replace />
+                    loggedIn
+                        ? <Navigate to={homePath} replace />
+                        : <Navigate to="/login" replace />
                 } />
 
                 <Route path="/login" element={

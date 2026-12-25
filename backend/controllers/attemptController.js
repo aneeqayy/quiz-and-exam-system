@@ -1,27 +1,28 @@
+
 const pool = require("../config/db");
 
-// Start a quiz attempt
+// Start quiz attempt
 exports.startAttempt = async (req, res) => {
   try {
     const quizId = req.params.id;
     const studentId = req.user.id;
 
     const [quizzes] = await pool.query(
-      `SELECT id, title, start_time, end_time
-       FROM quizzes WHERE id = ?`,
+      "SELECT * FROM quizzes WHERE id = ?",
       [quizId]
     );
 
-    if (quizzes.length === 0) {
+    if (!quizzes.length) {
       return res.status(404).json({ message: "Quiz not found" });
     }
 
     const quiz = quizzes[0];
     const now = new Date();
-    const start = new Date(quiz.start_time);
-    const end = new Date(quiz.end_time);
 
-    if (now < start || now > end) {
+    if (
+      (quiz.start_time && now < new Date(quiz.start_time)) ||
+      (quiz.end_time && now > new Date(quiz.end_time))
+    ) {
       return res.status(400).json({ message: "Quiz is not available now" });
     }
 
@@ -30,9 +31,11 @@ exports.startAttempt = async (req, res) => {
       [quizId, studentId]
     );
 
-    if (existing.length > 0) {
+    if (existing.length) {
       if (existing[0].submit_time) {
-        return res.status(409).json({ message: "You have already submitted this quiz" });
+        return res.status(409).json({
+          message: "You have already submitted this quiz"
+        });
       }
 
       return res.json({
@@ -56,10 +59,10 @@ exports.startAttempt = async (req, res) => {
   }
 };
 
-// Get questions for an attempt
+// Get attempt questions
 exports.getAttempt = async (req, res) => {
   try {
-    const attemptId = req.params.attemptId;
+    const attemptId = req.params.id;
     const studentId = req.user.id;
 
     const [attempts] = await pool.query(
@@ -70,11 +73,13 @@ exports.getAttempt = async (req, res) => {
       [attemptId, studentId]
     );
 
-    if (attempts.length === 0) {
+    if (!attempts.length) {
       return res.status(404).json({ message: "Attempt not found" });
     }
 
-    if (attempts[0].submit_time) {
+    const attempt = attempts[0];
+
+    if (attempt.submit_time) {
       return res.status(400).json({ message: "Quiz already submitted" });
     }
 
@@ -83,7 +88,7 @@ exports.getAttempt = async (req, res) => {
        FROM quiz_questions qq
        JOIN questions q ON qq.question_id = q.id
        WHERE qq.quiz_id = ?`,
-      [attempts[0].quiz_id]
+      [attempt.quiz_id]
     );
 
     for (const question of questions) {
@@ -94,22 +99,27 @@ exports.getAttempt = async (req, res) => {
       question.options = options;
     }
 
-    res.json({
-      attempt: attempts[0],
-      questions
-    });
+    const duration = Number(attempt.time_limit_minutes) * 60;
+    const elapsed = Math.floor(
+      (Date.now() - new Date(attempt.start_time).getTime()) / 1000
+    );
+    const remainingSeconds = Math.max(0, duration - elapsed);
+
+    res.json({ attempt, questions, remainingSeconds });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Server error" });
   }
 };
 
-// Submit answers and calculate score
+// Submit attempt
 exports.submitAttempt = async (req, res) => {
-  const connection = await pool.getConnection();
+  let connection;
 
   try {
-    const attemptId = req.params.attemptId;
+    connection = await pool.getConnection();
+
+    const attemptId = req.params.id;
     const studentId = req.user.id;
     const answers = req.body.answers;
 
@@ -126,7 +136,7 @@ exports.submitAttempt = async (req, res) => {
       [attemptId, studentId]
     );
 
-    if (attempts.length === 0) {
+    if (!attempts.length) {
       await connection.rollback();
       return res.status(404).json({ message: "Attempt not found" });
     }
@@ -141,13 +151,17 @@ exports.submitAttempt = async (req, res) => {
       [attempts[0].quiz_id]
     );
 
-    const allowedQuestions = quizQuestions.map(q => q.question_id);
+    const allowedQuestions = quizQuestions.map(q => Number(q.question_id));
 
     let score = 0;
 
     for (const answer of answers) {
-      const questionId = Number(answer.question_id);
-      const optionId = answer.option_id ? Number(answer.option_id) : null;
+      const questionId = Number(
+        answer.questionId ?? answer.question_id
+      );
+
+      const rawOptionId = answer.optionId ?? answer.option_id;
+      const optionId = rawOptionId ? Number(rawOptionId) : null;
 
       if (!allowedQuestions.includes(questionId)) {
         throw new Error("Invalid question submitted");
@@ -162,7 +176,7 @@ exports.submitAttempt = async (req, res) => {
           [optionId, questionId]
         );
 
-        if (options.length > 0) {
+        if (options.length) {
           isCorrect = 1;
           score++;
         }
@@ -189,11 +203,11 @@ exports.submitAttempt = async (req, res) => {
       totalQuestions: allowedQuestions.length
     });
   } catch (error) {
-    await connection.rollback();
+    if (connection) await connection.rollback();
     console.error(error);
     res.status(500).json({ message: "Could not submit quiz" });
   } finally {
-    connection.release();
+    if (connection) connection.release();
   }
 };
 
@@ -201,7 +215,7 @@ exports.submitAttempt = async (req, res) => {
 exports.myResults = async (req, res) => {
   try {
     const [results] = await pool.query(
-      `SELECT a.id AS attempt_id, q.title, a.score,
+      `SELECT a.id AS id, q.title AS quiz_title, a.score,
               a.start_time, a.submit_time,
               (SELECT COUNT(*) FROM quiz_questions qq
                WHERE qq.quiz_id = a.quiz_id) AS total_questions

@@ -12,7 +12,13 @@ export default function StudentDashboard() {
     const [error, setError] = useState("");
 
     const token = localStorage.getItem("token");
-    const user = JSON.parse(localStorage.getItem("user") || "{}");
+
+    let user = {};
+    try {
+        user = JSON.parse(localStorage.getItem("user") || "{}");
+    } catch {
+        user = {};
+    }
 
     useEffect(() => {
         loadQuizzes();
@@ -20,19 +26,37 @@ export default function StudentDashboard() {
 
     const loadQuizzes = async () => {
         try {
+            setLoading(true);
+            setError("");
+
             const response = await fetch(`${API}/quizzes`, {
                 headers: {
                     Authorization: `Bearer ${token}`
                 }
             });
 
-            const data = await response.json();
+            const text = await response.text();
+
+            let data;
+
+            try {
+                data = JSON.parse(text);
+            } catch {
+                throw new Error(
+                    "Backend returned HTML instead of JSON. Check backend API route."
+                );
+            }
 
             if (!response.ok) {
                 throw new Error(data.message || "Unable to load quizzes");
             }
 
-            setQuizzes(Array.isArray(data) ? data : data.quizzes || []);
+            const quizList = Array.isArray(data)
+                ? data
+                : data.quizzes || [];
+
+            setQuizzes(quizList);
+
         } catch (err) {
             setError(err.message);
         } finally {
@@ -42,20 +66,32 @@ export default function StudentDashboard() {
 
     const startQuiz = async (quizId) => {
         try {
-            const response = await fetch(`${API}/attempts/${quizId}/start`, {
-                method: "POST",
-                headers: {
-                    Authorization: `Bearer ${token}`
+            const response = await fetch(
+                `${API}/attempts/${quizId}/start`,
+                {
+                    method: "POST",
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
                 }
-            });
+            );
 
-            const data = await response.json();
+            const text = await response.text();
+
+            let data;
+
+            try {
+                data = JSON.parse(text);
+            } catch {
+                throw new Error("Backend returned HTML instead of JSON.");
+            }
 
             if (!response.ok) {
                 throw new Error(data.message || "Could not start quiz");
             }
 
             navigate(`/attempt/${data.attemptId}`);
+
         } catch (err) {
             alert(err.message);
         }
@@ -64,18 +100,20 @@ export default function StudentDashboard() {
     return (
         <div style={styles.page}>
             <div style={styles.header}>
-                <div>
-                    <h1>Student Dashboard 🎓</h1>
-                    <p>Welcome, {user.name || "Student"}!</p>
-                    <p>Choose a quiz and test your knowledge.</p>
-                </div>
+                <h1>Student Dashboard 🎓</h1>
+                <p>Welcome, {user.name || "Student"}!</p>
+                <p>Choose a quiz and test your knowledge.</p>
             </div>
 
             <h2>Available Quizzes</h2>
 
             {loading && <p>Loading quizzes...</p>}
 
-            {error && <p style={{ color: "red" }}>{error}</p>}
+            {error && (
+                <p style={{ color: "red" }}>
+                    {error}
+                </p>
+            )}
 
             {!loading && !error && quizzes.length === 0 && (
                 <p>No quizzes available right now.</p>
@@ -85,6 +123,11 @@ export default function StudentDashboard() {
                 {quizzes.map((quiz) => (
                     <div key={quiz.id} style={styles.card}>
                         <h3>{quiz.title}</h3>
+
+                        <p>
+                            <strong>Type:</strong>{" "}
+                            {quiz.type || "quiz"}
+                        </p>
 
                         <p>
                             <strong>Subject:</strong>{" "}
@@ -133,24 +176,28 @@ const styles = {
         background: "#fffdf5",
         color: "#51434a"
     },
+
     header: {
         background: "#f8e6a0",
         padding: "25px",
         borderRadius: "18px",
         marginBottom: "30px"
     },
+
     grid: {
         display: "grid",
         gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))",
         gap: "20px",
         marginTop: "20px"
     },
+
     card: {
         background: "#f8cbd8",
         padding: "22px",
         borderRadius: "16px",
         boxShadow: "0 4px 12px #00000012"
     },
+
     button: {
         background: "#e99db5",
         color: "#51434a",
@@ -161,6 +208,7 @@ const styles = {
         fontWeight: "bold",
         marginTop: "10px"
     },
+
     resultButton: {
         background: "#e8c967",
         color: "#51434a",

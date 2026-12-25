@@ -21,12 +21,15 @@ export default function QuizAttempt() {
 
     useEffect(() => {
         loadQuestions();
-    }, []);
+    }, [attemptId]);
 
     const loadQuestions = async () => {
         try {
+            setLoading(true);
+            setError("");
+
             const response = await fetch(
-                `${API}/attempts/${attemptId}/questions`,
+                `${API}/attempts/${attemptId}`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`
@@ -34,14 +37,27 @@ export default function QuizAttempt() {
                 }
             );
 
-            const data = await response.json();
+            const text = await response.text();
+
+            let data;
+
+            try {
+                data = JSON.parse(text);
+            } catch {
+                throw new Error("Backend returned HTML instead of JSON.");
+            }
 
             if (!response.ok) {
-                throw new Error(data.message || "Questions load nahi ho sake.");
+                throw new Error(
+                    data.message || "Questions load nahi ho sake."
+                );
             }
 
             setQuestions(data.questions || []);
-            setTimeLeft(Number(data.remainingSeconds || 0));
+
+            setTimeLeft(
+                Number(data.remainingSeconds || 0)
+            );
 
         } catch (err) {
             setError(err.message);
@@ -78,10 +94,20 @@ export default function QuizAttempt() {
                 }
             );
 
-            const data = await response.json();
+            const text = await response.text();
+
+            let data;
+
+            try {
+                data = JSON.parse(text);
+            } catch {
+                throw new Error("Backend returned HTML instead of JSON.");
+            }
 
             if (!response.ok) {
-                throw new Error(data.message || "Quiz submit nahi hua.");
+                throw new Error(
+                    data.message || "Quiz submit nahi hua."
+                );
             }
 
             alert("Quiz successfully submitted!");
@@ -98,11 +124,12 @@ export default function QuizAttempt() {
         if (loading || submitting || timeLeft <= 0) return;
 
         const timer = setInterval(() => {
-            setTimeLeft((previous) => {
+            setTimeLeft(previous => {
                 if (previous <= 1) {
                     clearInterval(timer);
                     return 0;
                 }
+
                 return previous - 1;
             });
         }, 1000);
@@ -111,13 +138,17 @@ export default function QuizAttempt() {
     }, [loading, submitting, timeLeft]);
 
     useEffect(() => {
-        if (!loading && timeLeft === 0 && questions.length > 0) {
+        if (
+            !loading &&
+            timeLeft === 0 &&
+            questions.length > 0
+        ) {
             submitQuiz();
         }
     }, [timeLeft, loading, questions.length]);
 
     const selectAnswer = (questionId, optionId) => {
-        setAnswers((previous) => ({
+        setAnswers(previous => ({
             ...previous,
             [questionId]: optionId
         }));
@@ -148,6 +179,7 @@ export default function QuizAttempt() {
         <div style={styles.page}>
             <div style={styles.header}>
                 <h1>Quiz Examination</h1>
+
                 <div style={styles.timer}>
                     <span>Time Remaining</span>
                     <strong>{formatTime(timeLeft)}</strong>
@@ -166,7 +198,7 @@ export default function QuizAttempt() {
                 </h2>
 
                 <div style={styles.options}>
-                    {(question.options || []).map((option) => (
+                    {(question.options || []).map(option => (
                         <label
                             key={option.id}
                             style={{
@@ -180,7 +212,9 @@ export default function QuizAttempt() {
                             <input
                                 type="radio"
                                 name={`question-${question.id}`}
-                                checked={answers[question.id] === option.id}
+                                checked={
+                                    answers[question.id] === option.id
+                                }
                                 onChange={() =>
                                     selectAnswer(question.id, option.id)
                                 }
@@ -195,7 +229,9 @@ export default function QuizAttempt() {
                     <button
                         style={styles.secondaryButton}
                         disabled={currentIndex === 0}
-                        onClick={() => setCurrentIndex(currentIndex - 1)}
+                        onClick={() =>
+                            setCurrentIndex(currentIndex - 1)
+                        }
                     >
                         Previous
                     </button>
@@ -203,7 +239,9 @@ export default function QuizAttempt() {
                     {currentIndex < questions.length - 1 ? (
                         <button
                             style={styles.primaryButton}
-                            onClick={() => setCurrentIndex(currentIndex + 1)}
+                            onClick={() =>
+                                setCurrentIndex(currentIndex + 1)
+                            }
                         >
                             Next Question
                         </button>
@@ -212,7 +250,11 @@ export default function QuizAttempt() {
                             style={styles.submitButton}
                             disabled={submitting}
                             onClick={() => {
-                                if (window.confirm("Are you sure you want to submit?")) {
+                                if (
+                                    window.confirm(
+                                        "Are you sure you want to submit?"
+                                    )
+                                ) {
                                     submitQuiz();
                                 }
                             }}
@@ -237,6 +279,7 @@ const styles = {
         background: "#fffdf5",
         color: "#51434a"
     },
+
     header: {
         maxWidth: "850px",
         margin: "auto",
@@ -249,6 +292,7 @@ const styles = {
         flexWrap: "wrap",
         gap: "15px"
     },
+
     timer: {
         background: "#f8cbd8",
         padding: "12px 20px",
@@ -258,11 +302,13 @@ const styles = {
         alignItems: "center",
         gap: "5px"
     },
+
     progress: {
         maxWidth: "850px",
         margin: "25px auto 12px",
         fontWeight: "bold"
     },
+
     card: {
         maxWidth: "850px",
         margin: "auto",
@@ -271,11 +317,13 @@ const styles = {
         borderRadius: "18px",
         boxShadow: "0 4px 15px #00000012"
     },
+
     options: {
         display: "grid",
         gap: "14px",
         marginTop: "25px"
     },
+
     option: {
         display: "flex",
         alignItems: "center",
@@ -285,6 +333,7 @@ const styles = {
         borderRadius: "12px",
         cursor: "pointer"
     },
+
     navigation: {
         display: "flex",
         justifyContent: "space-between",
@@ -292,6 +341,7 @@ const styles = {
         marginTop: "30px",
         flexWrap: "wrap"
     },
+
     primaryButton: {
         background: "#e99db5",
         color: "#51434a",
@@ -301,6 +351,7 @@ const styles = {
         cursor: "pointer",
         fontWeight: "bold"
     },
+
     secondaryButton: {
         background: "#f8e6a0",
         color: "#51434a",
@@ -309,6 +360,7 @@ const styles = {
         borderRadius: "10px",
         cursor: "pointer"
     },
+
     submitButton: {
         background: "#e8c967",
         color: "#51434a",
@@ -318,10 +370,12 @@ const styles = {
         cursor: "pointer",
         fontWeight: "bold"
     },
+
     note: {
         textAlign: "center",
         marginTop: "20px"
     },
+
     center: {
         padding: "50px",
         textAlign: "center"

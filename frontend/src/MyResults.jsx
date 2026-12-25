@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -16,7 +15,7 @@ export default function MyResults() {
 
     const loadResults = async () => {
         try {
-            const response = await fetch(`${API}/attempts/results`, {
+            const response = await fetch(`${API}/attempts/my-results`, {
                 headers: {
                     Authorization: `Bearer ${localStorage.getItem("token")}`
                 }
@@ -61,7 +60,7 @@ export default function MyResults() {
                     </div>
                 )}
 
-                {!loading && results.length > 0 && (
+                {!loading && !error && results.length > 0 && (
                     <>
                         <h2>Completed Quizzes ({results.length})</h2>
 
